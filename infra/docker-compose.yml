@@ -1,0 +1,60 @@
+# Docker Compose 配置：Nginx Proxy Manager、Dockge、Filebrowser
+# 使用方式：在项目目录下执行 docker compose up -d
+
+services:
+  # ========== Nginx Proxy Manager：反向代理与 SSL 管理 ==========
+  # 管理界面默认端口：81  首次登录默认账号 admin@example.com / changeme
+  npm:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: npm
+    restart: unless-stopped
+    ports:
+      - "80:80"    # HTTP
+#      - "443:443"  # HTTPS
+#      - "81:81"    # 管理后台
+    volumes:
+      - ./npm/data:/data
+      - ./npm/letsencrypt:/etc/letsencrypt
+    environment:
+      - TZ=Asia/Singapore
+      - DISABLE_IPV6=true
+    networks:
+      - npm_shared_net  # 加入共享网络
+
+  # ========== Dockge：Docker Compose 栈管理界面 ==========
+  # 仅通过 NPM 反向代理访问；NPM 中填后端地址：http://dockge:5001
+  dockge:
+    image: louislam/dockge:latest
+    container_name: dockge
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./dockge/data:/app/data
+      - ./dockge/stacks:/opt/stacks
+      - .:/opt/stacks/infra  # 在 Dockge 中管理本项目的 compose
+    environment:
+      - TZ=Asia/Singapore
+      - DOCKGE_STACKS_DIR=/opt/stacks
+    networks:
+      - npm_shared_net
+
+  # ========== Filebrowser：网页版文件管理 ==========
+  # 仅通过 NPM 反向代理访问；NPM 中填后端地址：http://filebrowser:80  默认账号 admin / admin
+  filebrowser:
+    image: filebrowser/filebrowser:latest
+    container_name: filebrowser
+    restart: unless-stopped
+    volumes:
+      - .:/srv/infra
+      - ./filebrowser/config:/config
+      - ./filebrowser/database:/database
+    environment:
+      - TZ=Asia/Singapore
+      - FB_DATABASE=/database/filebrowser.db
+    networks:
+      - npm_shared_net
+
+# 关键部分：声明这是一个已经存在的外部网络
+networks:
+  npm_shared_net:
+    external: true
